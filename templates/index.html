@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CAMA-FIM Visualizer</title>
+  <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 16px; }
+    .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+    #network { width: 100%; height: 640px; border: 1px solid #ccc; border-radius: 8px; }
+    #logBox { width: 100%; height: 220px; font-family: monospace; white-space: pre; overflow: auto; border: 1px solid #ccc; padding: 8px; border-radius: 8px; background: #111; color: #0f0; }
+    .muted { color: #666; }
+    .card { border: 1px solid #ddd; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <h2>CAMA-FIM Web Visualizer</h2>
+  <div class="card">
+    <div class="row">
+      <label>Dataset</label>
+      <select id="dataset"></select>
+
+      <label>Attribute</label>
+      <select id="attribute"></select>
+
+      <label>Budget</label>
+      <input id="budget" type="number" min="1" value="40">
+
+      <label>Runs</label>
+      <input id="runs" type="number" min="1" value="5">
+
+      <button id="runBtn">Run + Visualize</button>
+    </div>
+    <div class="row">
+      <label>Color mode</label>
+      <select id="colorMode">
+        <option value="attribute">Attribute</option>
+        <option value="community">Community</option>
+        <option value="seed">Seed set</option>
+      </select>
+      <span id="status" class="muted">Idle</span>
+    </div>
+    <div id="summary" class="muted"></div>
+  </div>
+
+  <div class="card">
+    <h4>Realtime log</h4>
+    <div id="logBox"></div>
+  </div>
+
+  <div class="card">
+    <h4>Graph visualization</h4>
+    <div id="network"></div>
+  </div>
+
+<script>
+const datasetEl = document.getElementById("dataset");
+const attributeEl = document.getElementById("attribute");
+const budgetEl = document.getElementById("budget");
+const runsEl = document.getElementById("runs");
+const runBtn = document.getElementById("runBtn");
+const colorModeEl = document.getElementById("colorMode");
+const statusEl = document.getElementById("status");
+const logBox = document.getElementById("logBox");
+const summaryEl = document.getElementById("summary");
+let pollTimer = null;
+let currentOffset = 0;
+let currentGraph = null;
+let network = null;
+
+function paletteKeyToColor(key) {
+  const colors = [
+    "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
+    "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf"
+  ];
+  let hash = 0;
+  const s = String(key);
+  for (let i = 0; i < s.length; i++) hash = (hash * 31 + s.charCodeAt(i)) >>> 0;
+  return colors[hash % colors.length];
+}
+
+function buildNodes(mode) {
+  return currentGraph.nodes.map(n => {
+    let color = "#97c2fc";
+    if (mode === "attribute") color = paletteKeyToColor(n.attribute);
+    if (mode === "community") color = paletteKeyToColor(n.community);
+    if (mode === "seed") color = n.is_seed ? "#e41a1c" : "#377eb8";
+    return {
+      id: n.id,
+      label: n.label,
+      title: `node=${n.id}<br>attr=${n.attribute}<br>community=${n.community}<br>seed=${n.is_seed}`,
+      color,
+      size: n.is_seed ? 18 : 8
+    };
+  });
+}
+
+function renderGraph() {
+  if (!currentGraph) return;
+  const nodes = new vis.DataSet(buildNodes(colorModeEl.value));
+  const edges = new vis.DataSet(currentGraph.edges);
+  const data = { nodes, edges };
+  const options = {
+    physics: { stabilization: false },
+    interaction: { hover: true },
+    nodes: { shape: "dot" },
+    edges: { color: "#bbb", width: 1 }
+  };
+  if (!network) {
+    network = new vis.Network(document.getElementById("network"), data, options);
+  } else {
+    network.setData(data);
+  }
+}
+
+function appendLogs(lines) {
+  if (!lines || lines.length === 0) return;
+  logBox.textContent += lines.join("\n") + "\n";
+  logBox.scrollTop = logBox.scrollHeight;
+}
+
+async function loadDatasets() {
+  const res = await fetch("/api/datasets");
+  const data = await res.json();
+  datasetEl.innerHTML = "";
+  data.datasets.forEach(ds => {
+    const opt = document.createElement("option");
+    opt.value = ds;
+    opt.textContent = ds;
+    datasetEl.appendChild(opt);
+  });
+  await loadAttributes();
+}
+
+async function loadAttributes() {
+  const ds = datasetEl.value;
+  const res = await fetch(`/api/datasets/${encodeURIComponent(ds)}/attributes`);
+  const data = await res.json();
+  attributeEl.innerHTML = "";
+  (data.attributes || []).forEach(a => {
+    const opt = document.createElement("option");
+    opt.value = a;
+    opt.textContent = a;
+    attributeEl.appendChild(opt);
+  });
+}
+
+async function pollJob(jobId) {
+  const res = await fetch(`/api/jobs/${jobId}?offset=${currentOffset}`);
+  const data = await res.json();
+  appendLogs(data.logs || []);
+  currentOffset = data.next_offset || currentOffset;
+  statusEl.textContent = `Status: ${data.status}`;
+
+  if (data.status === "done") {
+    clearInterval(pollTimer);
+    pollTimer = null;
+    currentGraph = data.result.graph;
+    renderGraph();
+    summaryEl.textContent = JSON.stringify(data.result.summary || {}, null, 2);
+    runBtn.disabled = false;
+  } else if (data.status === "error") {
+    clearInterval(pollTimer);
+    pollTimer = null;
+    appendLogs([`ERROR: ${data.error}`]);
+    runBtn.disabled = false;
+  }
+}
+
+runBtn.addEventListener("click", async () => {
+  runBtn.disabled = true;
+  logBox.textContent = "";
+  summaryEl.textContent = "";
+  currentOffset = 0;
+  statusEl.textContent = "Status: starting...";
+  const payload = {
+    dataset: datasetEl.value,
+    attribute: attributeEl.value,
+    budget: Number(budgetEl.value),
+    runs: Number(runsEl.value)
+  };
+  const res = await fetch("/api/jobs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!data.job_id) {
+    appendLogs([`ERROR: ${data.error || "Cannot start job"}`]);
+    runBtn.disabled = false;
+    return;
+  }
+  pollTimer = setInterval(() => pollJob(data.job_id), 1500);
+  pollJob(data.job_id);
+});
+
+colorModeEl.addEventListener("change", renderGraph);
+datasetEl.addEventListener("change", loadAttributes);
+loadDatasets();
+</script>
+</body>
+</html>

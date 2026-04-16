@@ -284,13 +284,13 @@ def local_search_in_loop(solution, Eval, partition, prank, max_iterations=10):
     
     return best_solution
 
-def final_local_search_simple(solution, Eval, partition, prank, max_iterations=30):
+def final_local_search_simple(solution, Eval, partition, prank, max_iterations=30, log_fn=print):
     best_solution = copy.deepcopy(solution)
     best_fitness = Eval(best_solution)
     
     all_nodes = list(partition.keys())
     
-    print(f"Final Local Search - Initial: {best_fitness:.6f}")
+    log_fn(f"Final Local Search - Initial: {best_fitness:.6f}")
     
     for iteration in range(max_iterations):
         improved = False
@@ -311,7 +311,7 @@ def final_local_search_simple(solution, Eval, partition, prank, max_iterations=3
                     best_fitness = test_fitness
                     best_solution = test_solution
                     improved = True
-                    print(f"  Iter {iteration+1}: Improved -> {best_fitness:.6f}")
+                    log_fn(f"  Iter {iteration+1}: Improved -> {best_fitness:.6f}")
                     break
             
             if improved:
@@ -320,7 +320,7 @@ def final_local_search_simple(solution, Eval, partition, prank, max_iterations=3
         if not improved:
             break
     
-    print(f"Final: {best_fitness:.6f}")
+    log_fn(f"Final: {best_fitness:.6f}")
     return best_solution
 
 
@@ -328,13 +328,17 @@ succession = True
 solver = 'md'
 
 group_size = {}
-num_runs = 20
+num_runs = 2
 algorithms = ['Greedy', 'GR', 'MaxMin-Size']
 
 # graphnames = ['graph_spa_500_0']
 # attributes = ['region', 'ethnicity', 'age', 'gender', 'status']
 
-def run(graphnames, attributes):
+def run(graphnames, attributes, budgets=None, runs=None, log_fn=print):
+  log_fn = log_fn or print
+  budgets = budgets or [40]
+  run_count = runs if runs is not None else num_runs
+
   # Create output directory if it doesn't exist
   output_dir = 'results'
   if not os.path.exists(output_dir):
@@ -354,12 +358,12 @@ def run(graphnames, attributes):
       f_out.write("="*80 + "\n\n")
 
   for graphname in graphnames:
-      print(graphname)
+      log_fn(graphname)
       # Also write to file
       with open(output_file, 'a') as f_out:
           f_out.write(f"\nGraph: {graphname}\n")
           f_out.write("-"*80 + "\n")
-      for budget in [40]:
+      for budget in budgets:
           g = pickle.load(open('networks/{}.pickle'.format(graphname), 'rb'))
           ng = list(g.nodes())
           ngIndex = {}
@@ -378,11 +382,11 @@ def run(graphnames, attributes):
           for attribute in attributes:
               # assign a unique numeric value for nodes who left the attribute blank
               nvalues = len(np.unique([g.nodes[v][attribute] for v in g.nodes()]))
-              group_size[graphname][attribute] = np.zeros((num_runs, nvalues))
+              group_size[graphname][attribute] = np.zeros((run_count, nvalues))
 
-          fair_vals_attr = np.zeros((num_runs, len(attributes)))
-          greedy_vals_attr = np.zeros((num_runs, len(attributes)))
-          pof = np.zeros((num_runs, len(attributes)))
+          fair_vals_attr = np.zeros((run_count, len(attributes)))
+          greedy_vals_attr = np.zeros((run_count, len(attributes)))
+          pof = np.zeros((run_count, len(attributes)))
 
           include_total = False
 
@@ -409,16 +413,16 @@ def run(graphnames, attributes):
               time_1 = []
 
               alpha = 0.5  # a*MF+(1-a)*DCV
-              print('alpha ', alpha)
+              log_fn(f"alpha {alpha}")
               with open(output_file, 'a') as f_out:
                   f_out.write(f"Alpha: {alpha}\n")
                   f_out.write(f"Attribute: {attribute}\n")
                   f_out.write(f"Budget: {budget}\n\n")
 
-              for run in range(num_runs):
-                  print(strftime("%Y-%m-%d %H:%M:%S", localtime()))
+              for run in range(run_count):
+                  log_fn(strftime("%Y-%m-%d %H:%M:%S", localtime()))
                   with open(output_file, 'a') as f_out:
-                      f_out.write(f"\nRun {run+1}/{num_runs} - {strftime('%Y-%m-%d %H:%M:%S', localtime())}\n")
+                      f_out.write(f"\nRun {run+1}/{run_count} - {strftime('%Y-%m-%d %H:%M:%S', localtime())}\n")
                   # find overall optimal solution
                   start_time1 = time.perf_counter()
                   S, obj = greedy(list(range(len(g))), budget, f_set)
@@ -548,18 +552,19 @@ def run(graphnames, attributes):
                   SS = sorted(P, key=lambda x: Eval(x), reverse=True)[0]
 
                   # ★★★ LOCAL SEARCH 2: SAU KHI EA KẾT THÚC ★★★
-                  print("\n" + "="*60)
-                  print("Applying Final Local Search (Outside EA Loop)...")
-                  print("="*60)
+                  log_fn("\n" + "="*60)
+                  log_fn("Applying Final Local Search (Outside EA Loop)...")
+                  log_fn("="*60)
                   SS = final_local_search_simple(
                       solution=SS, 
                       Eval=Eval, 
                       partition=partition, 
                       prank=pr,
-                      max_iterations=30
+                      max_iterations=30,
+                      log_fn=log_fn
                   )
-                  print("="*60)
-                  print("Final Local Search completed!\n")
+                  log_fn("="*60)
+                  log_fn("Final Local Search completed!\n")
 
                   SI = [ngIndex[int(si)] for si in SS]
 
@@ -603,14 +608,15 @@ def run(graphnames, attributes):
                   mf_val = Decimal(fair_min).quantize(Decimal("0.0000"), rounding=decimal.ROUND_HALF_UP)
                   f_val = Decimal(fair_min - fair_violation.sum() / len(values)).quantize(Decimal("0.0000"), rounding=decimal.ROUND_HALF_UP)
 
-                  print("DCV: ", dcv_val)
-                  print("MF: ", mf_val)
-                  print("F: ", f_val)
+                  log_fn(f"DCV: {dcv_val}")
+                  log_fn(f"MF: {mf_val}")
+                  log_fn(f"F: {f_val}")
 
                   with open(output_file, 'a') as f_out:
                       f_out.write(f"  DCV: {dcv_val}\n")
                       f_out.write(f"  MF: {mf_val}\n")
                       f_out.write(f"  F: {f_val}\n")
+                      f_out.write(f"  SEEDS: {sorted(SI)}\n")
                       f_out.write(f"  Time EA: {runningtime:.2f}s, Time Greedy: {runningtime1:.2f}s\n")
 
               # Calculate final statistics
@@ -625,15 +631,15 @@ def run(graphnames, attributes):
               avg_time_ea = Decimal(np.mean(time_0)).quantize(Decimal("0.00"), rounding=decimal.ROUND_HALF_UP)
               avg_time_greedy = Decimal(np.mean(time_1)).quantize(Decimal("0.00"), rounding=decimal.ROUND_HALF_UP)
 
-              print("graph:", graphname, "K:", budget, "attribute", attribute)
-              print("DCV: ", avg_dcv)
-              print("MF: ", avg_mf)
-              print("F:", avg_f)
-              print("violation_EA:", avg_viol_ea, "violation_greedy:", avg_viol_greedy)
-              print("min_fra_EA:", avg_minfra_ea, "min_fra_greedy:", avg_minfra_greedy)
-              print("POF_EA:", avg_pof)
-              print("time_EA:", avg_time_ea, "time_greedy:", avg_time_greedy)
-              print()
+              log_fn(f"graph: {graphname} K: {budget} attribute {attribute}")
+              log_fn(f"DCV: {avg_dcv}")
+              log_fn(f"MF: {avg_mf}")
+              log_fn(f"F: {avg_f}")
+              log_fn(f"violation_EA: {avg_viol_ea} violation_greedy: {avg_viol_greedy}")
+              log_fn(f"min_fra_EA: {avg_minfra_ea} min_fra_greedy: {avg_minfra_greedy}")
+              log_fn(f"POF_EA: {avg_pof}")
+              log_fn(f"time_EA: {avg_time_ea} time_greedy: {avg_time_greedy}")
+              log_fn("")
 
               # Write summary to file
               with open(output_file, 'a') as f_out:
@@ -649,9 +655,10 @@ def run(graphnames, attributes):
                   f_out.write(f"Time EA: {avg_time_ea}s, Time Greedy: {avg_time_greedy}s\n")
                   f_out.write("="*80 + "\n\n")
 
-  print(f"\n{'='*80}")
-  print(f"Results saved to: {output_file}")
-  print(f"{'='*80}")
+  log_fn(f"\n{'='*80}")
+  log_fn(f"Results saved to: {output_file}")
+  log_fn(f"{'='*80}")
+  return output_file
   
 if __name__ == "__main__":
   dataset_graph = [
