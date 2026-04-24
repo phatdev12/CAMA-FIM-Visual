@@ -71,7 +71,9 @@ def _extract_summary(output_file):
 
 
 def _build_graph_payload(graph, attribute, seeds):
-    partition = community_louvain.best_partition(graph)
+    # Louvain in python-louvain only supports undirected graphs.
+    community_graph = graph.to_undirected(as_view=False) if graph.is_directed() else graph
+    partition = community_louvain.best_partition(community_graph)
     nodes = []
     for node in graph.nodes():
         nodes.append(

@@ -6,53 +6,353 @@
   <title>CAMA-FIM Visualizer</title>
   <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
   <style>
-    body { font-family: Arial, sans-serif; margin: 16px; }
-    .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
-    #network { width: 100%; height: 640px; border: 1px solid #ccc; border-radius: 8px; }
-    #logBox { width: 100%; height: 220px; font-family: monospace; white-space: pre; overflow: auto; border: 1px solid #ccc; padding: 8px; border-radius: 8px; background: #111; color: #0f0; }
-    .muted { color: #666; }
-    .card { border: 1px solid #ddd; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+    :root {
+      --bg: #f6f8fb;
+      --panel: #ffffff;
+      --border: #d8dde6;
+      --text: #1d2433;
+      --muted: #576076;
+      --accent: #1f4f7b;
+      --accent-soft: #e8f0f7;
+      --shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+      --log-bg: #121826;
+      --log-text: #d7e3f4;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", Arial, sans-serif;
+      line-height: 1.45;
+    }
+
+    .app {
+      max-width: 1500px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    h1, h2, h3, h4, h5 { margin: 0; font-weight: 600; }
+
+    .page-head {
+      margin-bottom: 14px;
+      padding: 4px 2px;
+    }
+
+    .page-head h2 {
+      font-size: 1.35rem;
+      letter-spacing: 0.2px;
+    }
+
+    .page-head p {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      box-shadow: var(--shadow);
+      margin-bottom: 14px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(120px, 1fr));
+      gap: 10px;
+      align-items: end;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .field label {
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    input, select, button {
+      height: 38px;
+      border-radius: 7px;
+      border: 1px solid #c8d1de;
+      padding: 0 10px;
+      font-size: 0.94rem;
+      color: var(--text);
+      background: #fff;
+    }
+
+    input:focus, select:focus, button:focus {
+      outline: none;
+      border-color: #8ea7c2;
+      box-shadow: 0 0 0 3px #dfeaf5;
+    }
+
+    button {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button:hover { filter: brightness(0.96); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid #e4e9f1;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid #ccd5e2;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.86rem;
+      color: #364153;
+      background: #f9fbfe;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #79879d;
+    }
+
+    .content-grid {
+      display: grid;
+      grid-template-columns: 360px minmax(0, 1fr);
+      gap: 14px;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(80px, 1fr));
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .stat {
+      border: 1px solid #dce2ec;
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: #fbfcfe;
+    }
+
+    .stat .k {
+      display: block;
+      font-size: 0.73rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.45px;
+      margin-bottom: 3px;
+    }
+
+    .stat .v { font-weight: 600; font-size: 1rem; }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 10px;
+      min-height: 32px;
+      align-items: center;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid #dbe2ee;
+      background: #fff;
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 0.8rem;
+      color: #2f3a4d;
+    }
+
+    .legend-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 1px solid rgba(0, 0, 0, 0.15);
+      flex: 0 0 auto;
+    }
+
+    #network {
+      width: 100%;
+      height: 72vh;
+      min-height: 560px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fcfdff;
+    }
+
+    #summary {
+      border: 1px solid #dce3ef;
+      border-radius: 8px;
+      background: #fafcff;
+      overflow: hidden;
+    }
+
+    .summary-row {
+      display: grid;
+      grid-template-columns: 140px minmax(0, 1fr);
+      border-bottom: 1px solid #e7ecf4;
+      font-size: 0.89rem;
+    }
+
+    .summary-row:last-child { border-bottom: none; }
+
+    .summary-key {
+      padding: 8px 10px;
+      background: #f4f7fc;
+      color: #4d5a72;
+      font-weight: 600;
+    }
+
+    .summary-value {
+      padding: 8px 10px;
+      color: #223047;
+      word-break: break-word;
+      font-family: "Consolas", "Courier New", monospace;
+    }
+
+    #logBox {
+      width: 100%;
+      height: 300px;
+      font-family: "Consolas", "Courier New", monospace;
+      font-size: 0.8rem;
+      white-space: pre;
+      overflow: auto;
+      border: 1px solid #273244;
+      padding: 10px;
+      border-radius: 8px;
+      background: var(--log-bg);
+      color: var(--log-text);
+    }
+
+    .block-title {
+      margin-bottom: 9px;
+      color: #2d3950;
+      font-size: 0.95rem;
+      letter-spacing: 0.15px;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    @media (max-width: 1280px) {
+      .form-grid { grid-template-columns: repeat(3, minmax(120px, 1fr)); }
+      .content-grid { grid-template-columns: 1fr; }
+      #network { height: 68vh; min-height: 500px; }
+    }
+
+    @media (max-width: 760px) {
+      .app { padding: 12px; }
+      .form-grid { grid-template-columns: repeat(2, minmax(110px, 1fr)); }
+      .stats { grid-template-columns: repeat(2, minmax(80px, 1fr)); }
+    }
   </style>
 </head>
 <body>
-  <h2>CAMA-FIM Web Visualizer</h2>
-  <div class="card">
-    <div class="row">
-      <label>Dataset</label>
-      <select id="dataset"></select>
+  <main class="app">
+    <header class="page-head">
+      <h2>CAMA-FIM Visualizer</h2>
+      <p>Giao diện theo phong cách học thuật, tập trung vào thông số và cấu trúc đồ thị.</p>
+    </header>
 
-      <label>Attribute</label>
-      <select id="attribute"></select>
+    <section class="panel">
+      <div class="form-grid">
+        <div class="field">
+          <label for="dataset">Dataset</label>
+          <select id="dataset"></select>
+        </div>
+        <div class="field">
+          <label for="attribute">Attribute</label>
+          <select id="attribute"></select>
+        </div>
+        <div class="field">
+          <label for="budget">Budget</label>
+          <input id="budget" type="number" min="1" value="40">
+        </div>
+        <div class="field">
+          <label for="runs">Runs</label>
+          <input id="runs" type="number" min="1" value="5">
+        </div>
+        <div class="field">
+          <label for="colorMode">Color mode</label>
+          <select id="colorMode">
+            <option value="attribute">Attribute</option>
+            <option value="community">Community</option>
+            <option value="seed">Seed set</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>&nbsp;</label>
+          <button id="runBtn">Run + Visualize</button>
+        </div>
+      </div>
 
-      <label>Budget</label>
-      <input id="budget" type="number" min="1" value="40">
+      <div class="toolbar">
+        <div class="status">
+          <span id="statusDot" class="status-dot"></span>
+          <span id="status">Idle</span>
+        </div>
+        <span class="muted">Mẹo: đổi Color mode để kiểm tra cấu trúc cộng đồng/seed rõ hơn.</span>
+      </div>
+    </section>
 
-      <label>Runs</label>
-      <input id="runs" type="number" min="1" value="5">
+    <div class="content-grid">
+      <section>
+        <div class="panel">
+          <h4 class="block-title">Summary metrics</h4>
+          <div id="summary" class="muted">Chưa có kết quả.</div>
+        </div>
 
-      <button id="runBtn">Run + Visualize</button>
+        <div class="panel">
+          <h4 class="block-title">Realtime log</h4>
+          <div id="logBox"></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h4 class="block-title">Graph visualization</h4>
+        <div class="stats">
+          <div class="stat"><span class="k">Nodes</span><span id="statNodes" class="v">0</span></div>
+          <div class="stat"><span class="k">Edges</span><span id="statEdges" class="v">0</span></div>
+          <div class="stat"><span class="k">Seeds</span><span id="statSeeds" class="v">0</span></div>
+          <div class="stat"><span class="k">Communities</span><span id="statCommunities" class="v">0</span></div>
+        </div>
+        <div id="legend" class="legend"></div>
+        <div id="network"></div>
+      </section>
     </div>
-    <div class="row">
-      <label>Color mode</label>
-      <select id="colorMode">
-        <option value="attribute">Attribute</option>
-        <option value="community">Community</option>
-        <option value="seed">Seed set</option>
-      </select>
-      <span id="status" class="muted">Idle</span>
-    </div>
-    <div id="summary" class="muted"></div>
-  </div>
-
-  <div class="card">
-    <h4>Realtime log</h4>
-    <div id="logBox"></div>
-  </div>
-
-  <div class="card">
-    <h4>Graph visualization</h4>
-    <div id="network"></div>
-  </div>
+  </main>
 
 <script>
 const datasetEl = document.getElementById("dataset");
@@ -62,17 +362,33 @@ const runsEl = document.getElementById("runs");
 const runBtn = document.getElementById("runBtn");
 const colorModeEl = document.getElementById("colorMode");
 const statusEl = document.getElementById("status");
+const statusDotEl = document.getElementById("statusDot");
 const logBox = document.getElementById("logBox");
 const summaryEl = document.getElementById("summary");
+const legendEl = document.getElementById("legend");
+const statNodesEl = document.getElementById("statNodes");
+const statEdgesEl = document.getElementById("statEdges");
+const statSeedsEl = document.getElementById("statSeeds");
+const statCommunitiesEl = document.getElementById("statCommunities");
+
 let pollTimer = null;
 let currentOffset = 0;
 let currentGraph = null;
 let network = null;
 
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
 function paletteKeyToColor(key) {
   const colors = [
-    "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
-    "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf"
+    "#3b5b92", "#6c7a89", "#7f8c8d", "#5f6f94", "#7a6f9b", "#7286a0",
+    "#56839a", "#6f8b74", "#8b6f74", "#577590", "#6e7f80", "#4f6d8a"
   ];
   let hash = 0;
   const s = String(key);
@@ -80,38 +396,164 @@ function paletteKeyToColor(key) {
   return colors[hash % colors.length];
 }
 
+function colorForNode(node, mode) {
+  if (mode === "seed") return node.is_seed ? "#9e2a2b" : "#6b7a90";
+  if (mode === "community") return paletteKeyToColor(node.community);
+  return paletteKeyToColor(node.attribute);
+}
+
 function buildNodes(mode) {
-  return currentGraph.nodes.map(n => {
-    let color = "#97c2fc";
-    if (mode === "attribute") color = paletteKeyToColor(n.attribute);
-    if (mode === "community") color = paletteKeyToColor(n.community);
-    if (mode === "seed") color = n.is_seed ? "#e41a1c" : "#377eb8";
-    return {
-      id: n.id,
-      label: n.label,
-      title: `node=${n.id}<br>attr=${n.attribute}<br>community=${n.community}<br>seed=${n.is_seed}`,
-      color,
-      size: n.is_seed ? 18 : 8
-    };
+  return currentGraph.nodes.map((n) => ({
+    id: n.id,
+    label: n.label,
+    title: `node=${n.id}<br>attr=${n.attribute}<br>community=${n.community}<br>seed=${n.is_seed}`,
+    color: {
+      background: colorForNode(n, mode),
+      border: "#3f4c63",
+      highlight: { background: "#1f4f7b", border: "#132e47" }
+    },
+    borderWidth: n.is_seed ? 2.2 : 1.1,
+    size: n.is_seed ? 14 : 8,
+    font: { size: 11, color: "#1e293b" }
+  }));
+}
+
+function buildEdges() {
+  return currentGraph.edges.map((e) => ({
+    from: e.from,
+    to: e.to,
+    color: { color: "rgba(92, 107, 128, 0.28)", highlight: "#476287" },
+    width: 0.7
+  }));
+}
+
+function setStatus(text, mode) {
+  statusEl.textContent = text;
+  const colors = {
+    idle: "#79879d",
+    running: "#c28816",
+    done: "#2e7d5a",
+    error: "#b33a3a"
+  };
+  statusDotEl.style.background = colors[mode] || colors.idle;
+}
+
+function renderSummary(summary) {
+  const labels = {
+    average_dcv: "Average DCV",
+    average_mf: "Average MF",
+    average_f: "Average F",
+    pof_ea: "POF EA",
+    time: "Time EA"
+  };
+  const entries = Object.entries(summary || {});
+  if (entries.length === 0) {
+    summaryEl.textContent = "Không có số liệu tóm tắt.";
+    return;
+  }
+  summaryEl.innerHTML = entries.map(([k, v]) => (
+    `<div class="summary-row"><div class="summary-key">${escapeHtml(labels[k] || k)}</div><div class="summary-value">${escapeHtml(v)}</div></div>`
+  )).join("");
+}
+
+function renderLegend(mode) {
+  if (!currentGraph) {
+    legendEl.innerHTML = "";
+    return;
+  }
+  if (mode === "seed") {
+    legendEl.innerHTML = [
+      `<span class="legend-item"><span class="legend-swatch" style="background:#9e2a2b"></span>Seed node</span>`,
+      `<span class="legend-item"><span class="legend-swatch" style="background:#6b7a90"></span>Non-seed node</span>`
+    ].join("");
+    return;
+  }
+
+  const keyField = mode === "community" ? "community" : "attribute";
+  const map = new Map();
+  currentGraph.nodes.forEach((n) => {
+    const k = String(n[keyField]);
+    if (!map.has(k)) map.set(k, colorForNode(n, mode));
   });
+
+  const items = Array.from(map.entries()).slice(0, 12);
+  const html = items.map(([k, c]) => (
+    `<span class="legend-item"><span class="legend-swatch" style="background:${c}"></span>${escapeHtml(k)}</span>`
+  ));
+  if (map.size > items.length) {
+    html.push(`<span class="legend-item">+${map.size - items.length} groups</span>`);
+  }
+  legendEl.innerHTML = html.join("");
+}
+
+function renderStats() {
+  if (!currentGraph) {
+    statNodesEl.textContent = "0";
+    statEdgesEl.textContent = "0";
+    statSeedsEl.textContent = "0";
+    statCommunitiesEl.textContent = "0";
+    return;
+  }
+  const seeds = currentGraph.nodes.filter((n) => n.is_seed).length;
+  const communities = new Set(currentGraph.nodes.map((n) => n.community)).size;
+  statNodesEl.textContent = String(currentGraph.nodes.length);
+  statEdgesEl.textContent = String(currentGraph.edges.length);
+  statSeedsEl.textContent = String(seeds);
+  statCommunitiesEl.textContent = String(communities);
 }
 
 function renderGraph() {
   if (!currentGraph) return;
-  const nodes = new vis.DataSet(buildNodes(colorModeEl.value));
-  const edges = new vis.DataSet(currentGraph.edges);
+  const mode = colorModeEl.value;
+  const nodes = new vis.DataSet(buildNodes(mode));
+  const edges = new vis.DataSet(buildEdges());
   const data = { nodes, edges };
+
   const options = {
-    physics: { stabilization: false },
-    interaction: { hover: true },
-    nodes: { shape: "dot" },
-    edges: { color: "#bbb", width: 1 }
+    autoResize: true,
+    interaction: {
+      hover: true,
+      tooltipDelay: 120,
+      hideEdgesOnDrag: true,
+      navigationButtons: true
+    },
+    nodes: {
+      shape: "dot",
+      scaling: { min: 6, max: 20 }
+    },
+    edges: {
+      smooth: { enabled: true, type: "continuous", roundness: 0.25 }
+    },
+    physics: {
+      enabled: true,
+      solver: "barnesHut",
+      barnesHut: {
+        gravitationalConstant: -1900,
+        springLength: 105,
+        springConstant: 0.03,
+        damping: 0.25
+      },
+      stabilization: {
+        enabled: true,
+        iterations: 260,
+        fit: true
+      }
+    }
   };
+
   if (!network) {
     network = new vis.Network(document.getElementById("network"), data, options);
+    network.once("stabilizationIterationsDone", () => {
+      network.setOptions({ physics: { enabled: false } });
+    });
   } else {
     network.setData(data);
+    network.setOptions(options);
+    network.stabilize(120);
   }
+
+  renderLegend(mode);
+  renderStats();
 }
 
 function appendLogs(lines) {
@@ -124,7 +566,7 @@ async function loadDatasets() {
   const res = await fetch("/api/datasets");
   const data = await res.json();
   datasetEl.innerHTML = "";
-  data.datasets.forEach(ds => {
+  data.datasets.forEach((ds) => {
     const opt = document.createElement("option");
     opt.value = ds;
     opt.textContent = ds;
@@ -138,7 +580,7 @@ async function loadAttributes() {
   const res = await fetch(`/api/datasets/${encodeURIComponent(ds)}/attributes`);
   const data = await res.json();
   attributeEl.innerHTML = "";
-  (data.attributes || []).forEach(a => {
+  (data.attributes || []).forEach((a) => {
     const opt = document.createElement("option");
     opt.value = a;
     opt.textContent = a;
@@ -151,19 +593,20 @@ async function pollJob(jobId) {
   const data = await res.json();
   appendLogs(data.logs || []);
   currentOffset = data.next_offset || currentOffset;
-  statusEl.textContent = `Status: ${data.status}`;
+  setStatus(`Status: ${data.status}`, data.status);
 
   if (data.status === "done") {
     clearInterval(pollTimer);
     pollTimer = null;
     currentGraph = data.result.graph;
     renderGraph();
-    summaryEl.textContent = JSON.stringify(data.result.summary || {}, null, 2);
+    renderSummary(data.result.summary || {});
     runBtn.disabled = false;
   } else if (data.status === "error") {
     clearInterval(pollTimer);
     pollTimer = null;
     appendLogs([`ERROR: ${data.error}`]);
+    setStatus("Status: error", "error");
     runBtn.disabled = false;
   }
 }
@@ -171,32 +614,43 @@ async function pollJob(jobId) {
 runBtn.addEventListener("click", async () => {
   runBtn.disabled = true;
   logBox.textContent = "";
-  summaryEl.textContent = "";
   currentOffset = 0;
-  statusEl.textContent = "Status: starting...";
+  currentGraph = null;
+  renderStats();
+  renderLegend(colorModeEl.value);
+  renderSummary({});
+  setStatus("Status: starting...", "running");
+
   const payload = {
     dataset: datasetEl.value,
     attribute: attributeEl.value,
     budget: Number(budgetEl.value),
     runs: Number(runsEl.value)
   };
+
   const res = await fetch("/api/jobs", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload)
   });
   const data = await res.json();
+
   if (!data.job_id) {
     appendLogs([`ERROR: ${data.error || "Cannot start job"}`]);
+    setStatus("Status: error", "error");
     runBtn.disabled = false;
     return;
   }
+
   pollTimer = setInterval(() => pollJob(data.job_id), 1500);
   pollJob(data.job_id);
 });
 
 colorModeEl.addEventListener("change", renderGraph);
 datasetEl.addEventListener("change", loadAttributes);
+
+renderStats();
+setStatus("Idle", "idle");
 loadDatasets();
 </script>
 </body>
